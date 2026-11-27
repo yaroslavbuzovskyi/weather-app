@@ -1,0 +1,8 @@
+{
+  "appId": "ua.edu.weatherapp",
+  "appName": "Прогноз Погоди",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
