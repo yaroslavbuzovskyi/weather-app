@@ -17,6 +17,7 @@
     "@capacitor/core": "^8.6.3",
     "@capacitor/geolocation": "^8.2.5",
     "@capacitor/haptics": "^8.0.2",
+    "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
     "@ionic/core": "^9.0.14",
     "ionicons": "^8.1.1"
