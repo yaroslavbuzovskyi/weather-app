@@ -20,6 +20,20 @@ function formatDateTime() {
     return `${datePart}, ${timePart}`;
 }
 
+function getHumidityLabel(humidity) {
+    if (typeof humidity !== 'number') return '';
+    if (humidity < 30) return 'Сухе повітря';
+    if (humidity <= 60) return 'Комфортний рівень';
+    return 'Підвищена вологість';
+}
+
+function getWindDirection(deg) {
+    if (typeof deg !== 'number') return '';
+    const dirs = ['Пн', 'Пн-Сх', 'Сх', 'Пд-Сх', 'Пд', 'Пд-Зх', 'Зх', 'Пн-Зх'];
+    const index = Math.round(deg / 45) % 8;
+    return `${dirs[index]} (${Math.round(deg)}°)`;
+}
+
 async function showErrorToast(message) {
     const toast = document.querySelector('#errorToast');
     if (toast) {
@@ -58,6 +72,9 @@ class WeatherPage extends HTMLElement {
                 city: data.name,
                 country: data.sys?.country || '',
                 temp: Math.round(data.main?.temp),
+                humidity: typeof data.main?.humidity === 'number' ? data.main.humidity : null,
+                windSpeed: typeof data.wind?.speed === 'number' ? Number(data.wind.speed.toFixed(1)) : null,
+                windDeg: typeof data.wind?.deg === 'number' ? data.wind.deg : null,
                 description: data.weather?.[0]?.description || '',
                 icon: data.weather?.[0]?.icon || '',
                 dateTime: formatDateTime(),
@@ -81,6 +98,16 @@ class WeatherPage extends HTMLElement {
 
     render() {
         const tempDisplay = this.weather ? `${this.weather.temp}°C` : '--°C';
+        const humidityDisplay = this.weather?.humidity !== null && this.weather?.humidity !== undefined
+            ? `${this.weather.humidity}%`
+            : '--%';
+        const humidityNote = getHumidityLabel(this.weather?.humidity);
+
+        const windDisplay = this.weather?.windSpeed !== null && this.weather?.windSpeed !== undefined
+            ? `${this.weather.windSpeed} м/с`
+            : '-- м/с';
+        const windNote = getWindDirection(this.weather?.windDeg);
+
         const cityDisplay = this.weather?.city || CITY;
         const countryDisplay = this.weather?.country || '';
         const locationDisplay = countryDisplay ? `${cityDisplay}, ${countryDisplay}` : cityDisplay;
@@ -103,18 +130,40 @@ class WeatherPage extends HTMLElement {
           </ion-header>
           <ion-content class="ion-padding">
             <div class="weather-wrapper">
-              <ion-card class="weather-card ion-text-center">
-                <ion-card-header>
-                  <ion-card-subtitle>${locationDisplay}</ion-card-subtitle>
-                  <ion-card-title>${cityDisplay}</ion-card-title>
-                  <p class="weather-datetime">${dateTimeDisplay}</p>
-                </ion-card-header>
-                <ion-card-content>
-                  ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${descriptionDisplay || cityDisplay}">` : ''}
-                  <div class="temp-value">${tempDisplay}</div>
-                  ${descriptionDisplay ? `<p class="weather-desc">${descriptionDisplay}</p>` : ''}
-                </ion-card-content>
-              </ion-card>
+              <div class="weather-layout">
+                <ion-card class="weather-card ion-text-center">
+                  <ion-card-header>
+                    <ion-card-subtitle>${locationDisplay}</ion-card-subtitle>
+                    <ion-card-title>${cityDisplay}</ion-card-title>
+                    <p class="weather-datetime">${dateTimeDisplay}</p>
+                  </ion-card-header>
+                  <ion-card-content>
+                    ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${descriptionDisplay || cityDisplay}">` : ''}
+                    <div class="temp-value">${tempDisplay}</div>
+                    ${descriptionDisplay ? `<p class="weather-desc">${descriptionDisplay}</p>` : ''}
+                  </ion-card-content>
+                </ion-card>
+
+                <div class="side-cards">
+                  <ion-card class="metric-card">
+                    <div class="metric-card-top">
+                      <ion-icon name="water-outline"></ion-icon>
+                      <span>Вологість</span>
+                    </div>
+                    <div class="metric-card-value">${humidityDisplay}</div>
+                    ${humidityNote ? `<div class="metric-card-sub">${humidityNote}</div>` : ''}
+                  </ion-card>
+
+                  <ion-card class="metric-card">
+                    <div class="metric-card-top">
+                      <ion-icon name="speedometer-outline"></ion-icon>
+                      <span>Вітер</span>
+                    </div>
+                    <div class="metric-card-value">${windDisplay}</div>
+                    ${windNote ? `<div class="metric-card-sub">Напрямок: ${windNote}</div>` : ''}
+                  </ion-card>
+                </div>
+              </div>
             </div>
           </ion-content>
         `;
