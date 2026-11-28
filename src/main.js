@@ -5,9 +5,19 @@ const API_KEY = 'a4b5a6ff15168cf2e453a3dfd74e2d55';
 const CITY = 'Kyiv';
 const API_BASE_URL = 'https://api.openweathermap.org/data/2.5/weather';
 
-function formatCountryName(code) {
-    if (code === 'UA') return 'Ukraine';
-    return code || '';
+function formatDateTime() {
+    const now = new Date();
+    const datePart = now.toLocaleDateString('uk-UA', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'long',
+    });
+    const timePart = now.toLocaleTimeString('uk-UA', {
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+
+    return `${datePart}, ${timePart}`;
 }
 
 async function showErrorToast(message) {
@@ -46,9 +56,11 @@ class WeatherPage extends HTMLElement {
             const data = response.data;
             this.weather = {
                 city: data.name,
-                country: formatCountryName(data.sys?.country),
+                country: data.sys?.country || '',
                 temp: Math.round(data.main?.temp),
+                description: data.weather?.[0]?.description || '',
                 icon: data.weather?.[0]?.icon || '',
+                dateTime: formatDateTime(),
             };
 
             this.render();
@@ -72,6 +84,8 @@ class WeatherPage extends HTMLElement {
         const cityDisplay = this.weather?.city || CITY;
         const countryDisplay = this.weather?.country || '';
         const locationDisplay = countryDisplay ? `${cityDisplay}, ${countryDisplay}` : cityDisplay;
+        const descriptionDisplay = this.weather?.description || '';
+        const dateTimeDisplay = this.weather?.dateTime || formatDateTime();
         const iconUrl = this.weather?.icon
             ? `https://openweathermap.org/img/wn/${this.weather.icon}@4x.png`
             : '';
@@ -93,10 +107,12 @@ class WeatherPage extends HTMLElement {
                 <ion-card-header>
                   <ion-card-subtitle>${locationDisplay}</ion-card-subtitle>
                   <ion-card-title>${cityDisplay}</ion-card-title>
+                  <p class="weather-datetime">${dateTimeDisplay}</p>
                 </ion-card-header>
                 <ion-card-content>
-                  ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${cityDisplay}">` : ''}
+                  ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${descriptionDisplay || cityDisplay}">` : ''}
                   <div class="temp-value">${tempDisplay}</div>
+                  ${descriptionDisplay ? `<p class="weather-desc">${descriptionDisplay}</p>` : ''}
                 </ion-card-content>
               </ion-card>
             </div>
