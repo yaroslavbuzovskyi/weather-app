@@ -35,7 +35,7 @@ page-weather ion-content {
 
 .weather-layout {
   width: 100%;
-  max-width: 640px;
+  max-width: 780px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -113,14 +113,17 @@ page-weather ion-content {
 
 .side-cards {
   width: 100%;
-  max-width: 390px;
+  max-width: 392px;
   margin: 0 auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 12px;
 }
 
 .metric-card {
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: 14px;
   border-radius: 20px;
@@ -150,19 +153,44 @@ page-weather ion-content {
 }
 
 .metric-card-value {
-  font-size: 1.65rem;
+  font-size: 1.6rem;
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.15;
   color: #ffffff;
 }
 
+.metric-card-value--sm {
+  font-size: 1.12rem;
+  line-height: 1.25;
+}
+
+.sun-times {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sun-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+}
+
+.sun-row strong {
+  color: #ffffff;
+  font-weight: 700;
+}
+
 .metric-card-sub {
-  font-size: 0.78rem;
-  line-height: 1.3;
+  font-size: 0.76rem;
+  line-height: 1.28;
   color: #cbd5e1;
 }
 
-@media (min-width: 680px) {
+@media (min-width: 720px) {
   .weather-layout {
     flex-direction: row;
     align-items: stretch;
@@ -170,14 +198,17 @@ page-weather ion-content {
   }
 
   .weather-card {
-    flex: 0 1 360px;
+    flex: 0 1 350px;
     margin: 0;
   }
 
   .side-cards {
-    flex: 0 0 210px;
-    max-width: 210px;
+    flex: 0 0 392px;
+    width: 392px;
+    max-width: 392px;
     margin: 0;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 190px);
+    grid-auto-rows: 1fr;
+    gap: 12px;
   }
 }

@@ -34,6 +34,29 @@ function getWindDirection(deg) {
     return `${dirs[index]} (${Math.round(deg)}°)`;
 }
 
+function formatPressureMmHg(hpa) {
+    if (typeof hpa !== 'number') return '--';
+    return `${Math.round(hpa * 0.750062)} мм рт.ст.`;
+}
+
+function formatSunTime(unixSeconds) {
+    if (typeof unixSeconds !== 'number') return '--:--';
+    return new Date(unixSeconds * 1000).toLocaleTimeString('uk-UA', {
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+}
+
+function formatDaylightDuration(sunriseSec, sunsetSec) {
+    if (typeof sunriseSec !== 'number' || typeof sunsetSec !== 'number' || sunsetSec <= sunriseSec) {
+        return '';
+    }
+    const totalMinutes = Math.round((sunsetSec - sunriseSec) / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return `${hours} год ${minutes} хв`;
+}
+
 async function showErrorToast(message) {
     const toast = document.querySelector('#errorToast');
     if (toast) {
@@ -75,6 +98,9 @@ class WeatherPage extends HTMLElement {
                 humidity: typeof data.main?.humidity === 'number' ? data.main.humidity : null,
                 windSpeed: typeof data.wind?.speed === 'number' ? Number(data.wind.speed.toFixed(1)) : null,
                 windDeg: typeof data.wind?.deg === 'number' ? data.wind.deg : null,
+                pressure: typeof data.main?.pressure === 'number' ? data.main.pressure : null,
+                sunrise: typeof data.sys?.sunrise === 'number' ? data.sys.sunrise : null,
+                sunset: typeof data.sys?.sunset === 'number' ? data.sys.sunset : null,
                 description: data.weather?.[0]?.description || '',
                 icon: data.weather?.[0]?.icon || '',
                 dateTime: formatDateTime(),
@@ -107,6 +133,17 @@ class WeatherPage extends HTMLElement {
             ? `${this.weather.windSpeed} м/с`
             : '-- м/с';
         const windNote = getWindDirection(this.weather?.windDeg);
+
+        const pressureMmHg = this.weather?.pressure !== null && this.weather?.pressure !== undefined
+            ? formatPressureMmHg(this.weather.pressure)
+            : '-- мм рт.ст.';
+        const pressureHpa = this.weather?.pressure !== null && this.weather?.pressure !== undefined
+            ? `${this.weather.pressure} гПа`
+            : '';
+
+        const sunriseDisplay = formatSunTime(this.weather?.sunrise);
+        const sunsetDisplay = formatSunTime(this.weather?.sunset);
+        const daylightDuration = formatDaylightDuration(this.weather?.sunrise, this.weather?.sunset);
 
         const cityDisplay = this.weather?.city || CITY;
         const countryDisplay = this.weather?.country || '';
@@ -156,11 +193,38 @@ class WeatherPage extends HTMLElement {
 
                   <ion-card class="metric-card">
                     <div class="metric-card-top">
-                      <ion-icon name="speedometer-outline"></ion-icon>
+                      <ion-icon name="leaf-outline"></ion-icon>
                       <span>Вітер</span>
                     </div>
                     <div class="metric-card-value">${windDisplay}</div>
                     ${windNote ? `<div class="metric-card-sub">Напрямок: ${windNote}</div>` : ''}
+                  </ion-card>
+
+                  <ion-card class="metric-card">
+                    <div class="metric-card-top">
+                      <ion-icon name="speedometer-outline"></ion-icon>
+                      <span>Тиск</span>
+                    </div>
+                    <div class="metric-card-value metric-card-value--sm">${pressureMmHg}</div>
+                    ${pressureHpa ? `<div class="metric-card-sub">${pressureHpa}</div>` : ''}
+                  </ion-card>
+
+                  <ion-card class="metric-card">
+                    <div class="metric-card-top">
+                      <ion-icon name="sunny-outline"></ion-icon>
+                      <span>Сонце</span>
+                    </div>
+                    <div class="sun-times">
+                      <div class="sun-row">
+                        <span>Схід</span>
+                        <strong>${sunriseDisplay}</strong>
+                      </div>
+                      <div class="sun-row">
+                        <span>Захід</span>
+                        <strong>${sunsetDisplay}</strong>
+                      </div>
+                    </div>
+                    ${daylightDuration ? `<div class="metric-card-sub">Тривалість дня: ${daylightDuration}</div>` : ''}
                   </ion-card>
                 </div>
               </div>
