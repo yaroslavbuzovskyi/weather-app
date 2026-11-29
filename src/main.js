@@ -3,7 +3,8 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 const API_KEY = 'a4b5a6ff15168cf2e453a3dfd74e2d55';
 const CITY = 'Kyiv';
-const API_BASE_URL = 'https://api.openweathermap.org/data/2.5/weather';
+const WEATHER_URL = 'https://api.openweathermap.org/data/2.5/weather';
+const FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
 
 function formatDateTime() {
     const now = new Date();
@@ -57,6 +58,86 @@ function formatDaylightDuration(sunriseSec, sunsetSec) {
     return `${hours} год ${minutes} хв`;
 }
 
+function getLocalDayKey(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function buildDailyForecast(forecastData) {
+    const list = Array.isArray(forecastData?.list) ? forecastData.list : [];
+    if (!list.length) return [];
+
+    const todayKey = getLocalDayKey(new Date());
+    const groups = new Map();
+
+    for (const item of list) {
+        if (typeof item.dt !== 'number') continue;
+        const itemDate = new Date(item.dt * 1000);
+        const dayKey = getLocalDayKey(itemDate);
+
+        if (!groups.has(dayKey)) {
+            groups.set(dayKey, {
+                dayKey,
+                date: itemDate,
+                items: [],
+            });
+        }
+        groups.get(dayKey).items.push(item);
+    }
+
+    const upcomingDays = Array.from(groups.values())
+        .filter((group) => group.dayKey >= todayKey)
+        .slice(0, 5);
+
+    return upcomingDays.map((group, idx) => {
+        let minTemp = Infinity;
+        let maxTemp = -Infinity;
+        let representative = group.items[0];
+        let bestDiffToNoon = Infinity;
+
+        for (const item of group.items) {
+            if (typeof item.main?.temp_min === 'number' && item.main.temp_min < minTemp) {
+                minTemp = item.main.temp_min;
+            }
+            if (typeof item.main?.temp_max === 'number' && item.main.temp_max > maxTemp) {
+                maxTemp = item.main.temp_max;
+            }
+            if (typeof item.main?.temp === 'number') {
+                if (item.main.temp < minTemp) minTemp = item.main.temp;
+                if (item.main.temp > maxTemp) maxTemp = item.main.temp;
+            }
+
+            const hour = new Date(item.dt * 1000).getHours();
+            const diffToNoon = Math.abs(hour - 12);
+            if (diffToNoon < bestDiffToNoon) {
+                bestDiffToNoon = diffToNoon;
+                representative = item;
+            }
+        }
+
+        const weekdayLabel = idx === 0
+            ? 'Сьогодні'
+            : group.date.toLocaleDateString('uk-UA', { weekday: 'short' });
+
+        const dateLabel = group.date.toLocaleDateString('uk-UA', {
+            day: 'numeric',
+            month: 'short',
+        });
+
+        return {
+            dayKey: group.dayKey,
+            weekday: weekdayLabel,
+            date: dateLabel,
+            tempMin: Number.isFinite(minTemp) ? Math.round(minTemp) : '--',
+            tempMax: Number.isFinite(maxTemp) ? Math.round(maxTemp) : '--',
+            description: representative?.weather?.[0]?.description || '',
+            icon: representative?.weather?.[0]?.icon || '',
+        };
+    });
+}
+
 async function showErrorToast(message) {
     const toast = document.querySelector('#errorToast');
     if (toast) {
@@ -69,6 +150,7 @@ class WeatherPage extends HTMLElement {
     constructor() {
         super();
         this.weather = null;
+        this.dailyForecast = [];
     }
 
     async fetchWeatherData() {
@@ -76,21 +158,23 @@ class WeatherPage extends HTMLElement {
         if (loader) await loader.present();
 
         try {
-            const response = await CapacitorHttp.get({
-                url: API_BASE_URL,
-                params: {
-                    q: CITY,
-                    units: 'metric',
-                    lang: 'uk',
-                    appid: API_KEY,
-                },
-            });
+            const params = {
+                q: CITY,
+                units: 'metric',
+                lang: 'uk',
+                appid: API_KEY,
+            };
 
-            if (response.status < 200 || response.status >= 300) {
-                throw new Error(`HTTP помилка! Статус: ${response.status}`);
+            const [weatherRes, forecastRes] = await Promise.all([
+                CapacitorHttp.get({ url: WEATHER_URL, params }),
+                CapacitorHttp.get({ url: FORECAST_URL, params }),
+            ]);
+
+            if (weatherRes.status < 200 || weatherRes.status >= 300) {
+                throw new Error(`HTTP помилка! Статус: ${weatherRes.status}`);
             }
 
-            const data = response.data;
+            const data = weatherRes.data;
             this.weather = {
                 city: data.name,
                 country: data.sys?.country || '',
@@ -106,6 +190,11 @@ class WeatherPage extends HTMLElement {
                 dateTime: formatDateTime(),
             };
 
+            this.dailyForecast =
+                forecastRes.status >= 200 && forecastRes.status < 300
+                    ? buildDailyForecast(forecastRes.data)
+                    : [];
+
             this.render();
             await Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
         } catch (error) {
@@ -120,6 +209,37 @@ class WeatherPage extends HTMLElement {
     async connectedCallback() {
         this.render();
         await this.fetchWeatherData();
+    }
+
+    renderForecastItems() {
+        if (!this.dailyForecast.length) {
+            return `<div class="forecast-empty">Прогноз на кілька днів недоступний</div>`;
+        }
+
+        return this.dailyForecast
+            .map((day) => {
+                const iconUrl = day.icon
+                    ? `https://openweathermap.org/img/wn/${day.icon}@2x.png`
+                    : '';
+
+                return `
+                  <div class="forecast-row">
+                    <div class="forecast-day">
+                      <strong class="forecast-weekday">${day.weekday}</strong>
+                      <span class="forecast-date">${day.date}</span>
+                    </div>
+                    <div class="forecast-condition">
+                      ${iconUrl ? `<img class="forecast-icon" src="${iconUrl}" alt="${day.description}">` : ''}
+                      <span class="forecast-desc">${day.description}</span>
+                    </div>
+                    <div class="forecast-temps">
+                      <span class="forecast-min">Мін ${day.tempMin}°</span>
+                      <strong class="forecast-max">Макс ${day.tempMax}°</strong>
+                    </div>
+                  </div>
+                `;
+            })
+            .join('');
     }
 
     render() {
@@ -167,66 +287,79 @@ class WeatherPage extends HTMLElement {
           </ion-header>
           <ion-content class="ion-padding">
             <div class="weather-wrapper">
-              <div class="weather-layout">
-                <ion-card class="weather-card ion-text-center">
-                  <ion-card-header>
-                    <ion-card-subtitle>${locationDisplay}</ion-card-subtitle>
-                    <ion-card-title>${cityDisplay}</ion-card-title>
-                    <p class="weather-datetime">${dateTimeDisplay}</p>
-                  </ion-card-header>
-                  <ion-card-content>
-                    ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${descriptionDisplay || cityDisplay}">` : ''}
-                    <div class="temp-value">${tempDisplay}</div>
-                    ${descriptionDisplay ? `<p class="weather-desc">${descriptionDisplay}</p>` : ''}
-                  </ion-card-content>
-                </ion-card>
-
-                <div class="side-cards">
-                  <ion-card class="metric-card">
-                    <div class="metric-card-top">
-                      <ion-icon name="water-outline"></ion-icon>
-                      <span>Вологість</span>
-                    </div>
-                    <div class="metric-card-value">${humidityDisplay}</div>
-                    ${humidityNote ? `<div class="metric-card-sub">${humidityNote}</div>` : ''}
+              <div class="weather-stack">
+                <div class="weather-layout">
+                  <ion-card class="weather-card ion-text-center">
+                    <ion-card-header>
+                      <ion-card-subtitle>${locationDisplay}</ion-card-subtitle>
+                      <ion-card-title>${cityDisplay}</ion-card-title>
+                      <p class="weather-datetime">${dateTimeDisplay}</p>
+                    </ion-card-header>
+                    <ion-card-content>
+                      ${iconUrl ? `<img class="weather-icon" src="${iconUrl}" alt="${descriptionDisplay || cityDisplay}">` : ''}
+                      <div class="temp-value">${tempDisplay}</div>
+                      ${descriptionDisplay ? `<p class="weather-desc">${descriptionDisplay}</p>` : ''}
+                    </ion-card-content>
                   </ion-card>
 
-                  <ion-card class="metric-card">
-                    <div class="metric-card-top">
-                      <ion-icon name="leaf-outline"></ion-icon>
-                      <span>Вітер</span>
-                    </div>
-                    <div class="metric-card-value">${windDisplay}</div>
-                    ${windNote ? `<div class="metric-card-sub">Напрямок: ${windNote}</div>` : ''}
-                  </ion-card>
-
-                  <ion-card class="metric-card">
-                    <div class="metric-card-top">
-                      <ion-icon name="speedometer-outline"></ion-icon>
-                      <span>Тиск</span>
-                    </div>
-                    <div class="metric-card-value metric-card-value--sm">${pressureMmHg}</div>
-                    ${pressureHpa ? `<div class="metric-card-sub">${pressureHpa}</div>` : ''}
-                  </ion-card>
-
-                  <ion-card class="metric-card">
-                    <div class="metric-card-top">
-                      <ion-icon name="sunny-outline"></ion-icon>
-                      <span>Сонце</span>
-                    </div>
-                    <div class="sun-times">
-                      <div class="sun-row">
-                        <span>Схід</span>
-                        <strong>${sunriseDisplay}</strong>
+                  <div class="side-cards">
+                    <ion-card class="metric-card">
+                      <div class="metric-card-top">
+                        <ion-icon name="water-outline"></ion-icon>
+                        <span>Вологість</span>
                       </div>
-                      <div class="sun-row">
-                        <span>Захід</span>
-                        <strong>${sunsetDisplay}</strong>
+                      <div class="metric-card-value">${humidityDisplay}</div>
+                      ${humidityNote ? `<div class="metric-card-sub">${humidityNote}</div>` : ''}
+                    </ion-card>
+
+                    <ion-card class="metric-card">
+                      <div class="metric-card-top">
+                        <svg class="wind-svg-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2" />
+                          <path d="M9.6 4.6A2 2 0 1 1 11 8H2" />
+                          <path d="M12.6 19.4A2 2 0 1 0 14 16H2" />
+                        </svg>
+                        <span>Вітер</span>
                       </div>
-                    </div>
-                    ${daylightDuration ? `<div class="metric-card-sub">Тривалість дня: ${daylightDuration}</div>` : ''}
-                  </ion-card>
+                      <div class="metric-card-value">${windDisplay}</div>
+                      ${windNote ? `<div class="metric-card-sub">Напрямок: ${windNote}</div>` : ''}
+                    </ion-card>
+
+                    <ion-card class="metric-card">
+                      <div class="metric-card-top">
+                        <ion-icon name="speedometer-outline"></ion-icon>
+                        <span>Тиск</span>
+                      </div>
+                      <div class="metric-card-value metric-card-value--sm">${pressureMmHg}</div>
+                      ${pressureHpa ? `<div class="metric-card-sub">${pressureHpa}</div>` : ''}
+                    </ion-card>
+
+                    <ion-card class="metric-card">
+                      <div class="metric-card-top">
+                        <ion-icon name="sunny-outline"></ion-icon>
+                        <span>Сонце</span>
+                      </div>
+                      <div class="sun-times">
+                        <div class="sun-row">
+                          <span>Схід</span>
+                          <strong>${sunriseDisplay}</strong>
+                        </div>
+                        <div class="sun-row">
+                          <span>Захід</span>
+                          <strong>${sunsetDisplay}</strong>
+                        </div>
+                      </div>
+                      ${daylightDuration ? `<div class="metric-card-sub">Тривалість дня: ${daylightDuration}</div>` : ''}
+                    </ion-card>
+                  </div>
                 </div>
+
+                <ion-card class="forecast-card">
+                  <div class="forecast-title">Прогноз на кілька днів</div>
+                  <div class="forecast-list">
+                    ${this.renderForecastItems()}
+                  </div>
+                </ion-card>
               </div>
             </div>
           </ion-content>

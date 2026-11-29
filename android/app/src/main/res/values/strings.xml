@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Прогноз Погоди</string>
+    <string name="title_activity_main">Прогноз Погоди</string>
+    <string name="package_name">ua.edu.weatherapp</string>
+    <string name="custom_url_scheme">ua.edu.weatherapp</string>
+</resources>
