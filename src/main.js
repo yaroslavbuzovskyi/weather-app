@@ -1,8 +1,9 @@
 import { CapacitorHttp } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
 const API_KEY = 'a4b5a6ff15168cf2e453a3dfd74e2d55';
-const CITY = 'Kyiv';
+const DEFAULT_CITY = 'Kyiv';
 const WEATHER_URL = 'https://api.openweathermap.org/data/2.5/weather';
 const FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
 
@@ -151,6 +152,30 @@ class WeatherPage extends HTMLElement {
         super();
         this.weather = null;
         this.dailyForecast = [];
+        this.queryMode = 'city';
+        this.cityQuery = DEFAULT_CITY;
+        this.coords = null;
+    }
+
+    buildQueryParams() {
+        const base = {
+            units: 'metric',
+            lang: 'uk',
+            appid: API_KEY,
+        };
+
+        if (this.queryMode === 'coords' && this.coords) {
+            return {
+                ...base,
+                lat: this.coords.lat,
+                lon: this.coords.lon,
+            };
+        }
+
+        return {
+            ...base,
+            q: this.cityQuery || DEFAULT_CITY,
+        };
     }
 
     async fetchWeatherData() {
@@ -158,12 +183,7 @@ class WeatherPage extends HTMLElement {
         if (loader) await loader.present();
 
         try {
-            const params = {
-                q: CITY,
-                units: 'metric',
-                lang: 'uk',
-                appid: API_KEY,
-            };
+            const params = this.buildQueryParams();
 
             const [weatherRes, forecastRes] = await Promise.all([
                 CapacitorHttp.get({ url: WEATHER_URL, params }),
@@ -176,7 +196,7 @@ class WeatherPage extends HTMLElement {
 
             const data = weatherRes.data;
             this.weather = {
-                city: data.name,
+                city: data.name || this.cityQuery || DEFAULT_CITY,
                 country: data.sys?.country || '',
                 temp: Math.round(data.main?.temp),
                 humidity: typeof data.main?.humidity === 'number' ? data.main.humidity : null,
@@ -189,6 +209,10 @@ class WeatherPage extends HTMLElement {
                 icon: data.weather?.[0]?.icon || '',
                 dateTime: formatDateTime(),
             };
+
+            if (this.queryMode === 'city' && data.name) {
+                this.cityQuery = data.name;
+            }
 
             this.dailyForecast =
                 forecastRes.status >= 200 && forecastRes.status < 300
@@ -204,6 +228,52 @@ class WeatherPage extends HTMLElement {
         } finally {
             if (loader) await loader.dismiss();
         }
+    }
+
+    async fetchByGps() {
+        const loader = document.querySelector('ion-loading');
+        if (loader) await loader.present();
+
+        try {
+            const perm = await Geolocation.checkPermissions().catch(() => null);
+            if (perm && perm.location !== 'granted') {
+                const req = await Geolocation.requestPermissions().catch(() => null);
+                if (req && req.location !== 'granted') {
+                    throw new Error('Доступ до геолокації не надано');
+                }
+            }
+
+            const position = await Geolocation.getCurrentPosition({
+                enableHighAccuracy: true,
+                timeout: 10000,
+            });
+
+            this.coords = {
+                lat: position.coords.latitude,
+                lon: position.coords.longitude,
+            };
+            this.queryMode = 'coords';
+
+            if (loader) await loader.dismiss();
+            await this.fetchWeatherData();
+        } catch (error) {
+            console.error('Помилка GPS:', error);
+            if (loader) await loader.dismiss();
+            await showErrorToast('Не вдалося визначити локацію через GPS');
+        }
+    }
+
+    async searchCity(rawCity) {
+        const trimmed = (rawCity || '').trim();
+        if (!trimmed) {
+            await showErrorToast('Введіть назву міста');
+            return;
+        }
+
+        this.cityQuery = trimmed;
+        this.queryMode = 'city';
+        this.coords = null;
+        await this.fetchWeatherData();
     }
 
     async connectedCallback() {
@@ -265,7 +335,7 @@ class WeatherPage extends HTMLElement {
         const sunsetDisplay = formatSunTime(this.weather?.sunset);
         const daylightDuration = formatDaylightDuration(this.weather?.sunrise, this.weather?.sunset);
 
-        const cityDisplay = this.weather?.city || CITY;
+        const cityDisplay = this.weather?.city || this.cityQuery || DEFAULT_CITY;
         const countryDisplay = this.weather?.country || '';
         const locationDisplay = countryDisplay ? `${cityDisplay}, ${countryDisplay}` : cityDisplay;
         const descriptionDisplay = this.weather?.description || '';
@@ -279,7 +349,10 @@ class WeatherPage extends HTMLElement {
             <ion-toolbar>
               <ion-title>Прогноз погоди</ion-title>
               <ion-buttons slot="end">
-                <ion-button id="refreshWeatherBtn">
+                <ion-button id="gpsWeatherBtn" title="Моя локація (GPS)">
+                  <ion-icon slot="icon-only" name="locate-outline"></ion-icon>
+                </ion-button>
+                <ion-button id="refreshWeatherBtn" title="Оновити">
                   <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
                 </ion-button>
               </ion-buttons>
@@ -288,6 +361,18 @@ class WeatherPage extends HTMLElement {
           <ion-content class="ion-padding">
             <div class="weather-wrapper">
               <div class="weather-stack">
+                <div class="search-bar-box">
+                  <ion-searchbar
+                    id="citySearchInput"
+                    placeholder="Пошук міста..."
+                    debounce="0"
+                    show-clear-button="focus"
+                  ></ion-searchbar>
+                  <ion-button id="searchCityBtn" class="search-submit-btn">
+                    <ion-icon slot="icon-only" name="search-outline"></ion-icon>
+                  </ion-button>
+                </div>
+
                 <div class="weather-layout">
                   <ion-card class="weather-card ion-text-center">
                     <ion-card-header>
@@ -369,6 +454,30 @@ class WeatherPage extends HTMLElement {
         if (refreshBtn) {
             refreshBtn.addEventListener('click', async () => {
                 await this.fetchWeatherData();
+            });
+        }
+
+        const gpsBtn = this.querySelector('#gpsWeatherBtn');
+        if (gpsBtn) {
+            gpsBtn.addEventListener('click', async () => {
+                await this.fetchByGps();
+            });
+        }
+
+        const searchInput = this.querySelector('#citySearchInput');
+        const searchBtn = this.querySelector('#searchCityBtn');
+
+        if (searchInput) {
+            searchInput.addEventListener('keydown', async (event) => {
+                if (event.key === 'Enter') {
+                    await this.searchCity(searchInput.value);
+                }
+            });
+        }
+
+        if (searchBtn && searchInput) {
+            searchBtn.addEventListener('click', async () => {
+                await this.searchCity(searchInput.value);
             });
         }
     }
