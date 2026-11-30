@@ -2,10 +2,10 @@ import { CapacitorHttp } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 
-const API_KEY = 'a4b5a6ff15168cf2e453a3dfd74e2d55';
-const DEFAULT_CITY = 'Kyiv';
-const WEATHER_URL = 'https://api.openweathermap.org/data/2.5/weather';
-const FORECAST_URL = 'https://api.openweathermap.org/data/2.5/forecast';
+const API_KEY = import.meta.env.VITE_OPENWEATHER_API_KEY;
+const DEFAULT_CITY = import.meta.env.VITE_DEFAULT_CITY;
+const WEATHER_URL = import.meta.env.VITE_WEATHER_URL;
+const FORECAST_URL = import.meta.env.VITE_FORECAST_URL;
 
 function formatDateTime() {
     const now = new Date();
